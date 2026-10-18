@@ -3,7 +3,8 @@
     "type": "module",
     "scripts": {
         "dev": "vite --host 127.0.0.1",
-        "build": "vite build"
+        "build": "vite build",
+        "audit:security": "node --test scripts/npm-audit.test.mjs && node scripts/npm-audit.mjs"
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.9",
@@ -17,5 +18,8 @@
     },
     "dependencies": {
         "qrcode": "^1.5.4"
+    },
+    "overrides": {
+        "postcss-selector-parser": "7.1.6"
     }
 }

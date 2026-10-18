@@ -11,6 +11,7 @@
     </testsuites>
     <php>
         <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_DEBUG" value="false" force="true"/>
         <env name="APP_KEY" value="base64:9hJmrfZkknYBPSOMC0QwzlQ8vJCVkM7AOgGKj9s1VJg=" force="true"/>
         <env name="BCRYPT_ROUNDS" value="4" force="true"/>
         <env name="CACHE_STORE" value="array" force="true"/>

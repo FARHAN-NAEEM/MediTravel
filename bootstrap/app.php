@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnforceSiteMaintenance;
 use App\Http\Middleware\ProductionSecurity;
 use App\Http\Middleware\SetLocale;
 use Illuminate\Foundation\Application;
@@ -13,7 +14,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(ProductionSecurity::class);
+        $middleware->prepend([ProductionSecurity::class, EnforceSiteMaintenance::class]);
         $middleware->web(append: [
             SetLocale::class,
         ]);

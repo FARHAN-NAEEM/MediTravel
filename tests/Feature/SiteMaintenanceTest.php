@@ -109,7 +109,7 @@ class SiteMaintenanceTest extends TestCase
         $this->get('/admin/password-reset/request')->assertOk();
         $this->get('/up')->assertOk();
         $this->head('/up')->assertOk();
-        $this->get('/livewire/livewire.js')->assertOk();
+        $this->get(config('app.debug') ? '/livewire/livewire.js' : '/livewire/livewire.min.js')->assertOk();
         $this->actingAs($owner)->withSession(['admin_session_version' => $owner->session_version]);
         $this->get('/admin/maintenance')->assertOk();
         $this->get('/hospitals')->assertStatus(503);
@@ -184,11 +184,15 @@ class SiteMaintenanceTest extends TestCase
         $snapshot = $this->snapshot($this->get('/admin/login')->assertOk()->getContent(), 'login');
         $tampered = json_decode($snapshot, true);
         $tampered['data']['injected'] = true;
-        $this->withHeader('X-Livewire', 'true')->postJson('/livewire/update', ['components' => [[
-            'snapshot' => json_encode($tampered), 'updates' => [], 'calls' => [],
-        ]]])->assertStatus(500);
-        $this->assertGuest();
-        $this->assertTrue(app(SiteMaintenance::class)->state()['enabled']);
+        foreach ([false => 419, true => 500] as $debug => $status) {
+            config(['app.debug' => (bool) $debug]);
+            $this->withHeader('X-Livewire', 'true')->postJson('/livewire/update', ['components' => [[
+                'snapshot' => json_encode($tampered), 'updates' => [], 'calls' => [],
+            ]]])->assertStatus($status);
+            $this->assertGuest();
+            $this->assertTrue(app(SiteMaintenance::class)->state()['enabled']);
+        }
+        config(['app.debug' => false]);
 
         $this->app['env'] = 'production';
         config(['app.url' => 'https://localhost']);

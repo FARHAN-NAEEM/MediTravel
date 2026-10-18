@@ -75,7 +75,9 @@ jobs:
         run: git diff --check
 
       - name: Run application tests
-        run: php artisan test
+        run: |
+          cp .env.example .env
+          php artisan test
 
       - name: Verify MySQL migrations and referral rollback
         env:

@@ -13,7 +13,7 @@ body { font-family: {{ $document->locale === 'bn' ? 'bengali' : 'freeserif' }}; 
 <img class="portrait" src="{{ $snapshot['photo'] }}">
 <div class="name">{{ $snapshot['name'.$suffix] }}</div>
 <p class="role">{{ $snapshot['designation'.$suffix] }}</p>
-<p class="number">{{ $snapshot['employee_number'] }}</p>
+<p class="number"><span class="small">{{ __('team.employee_id') }}:</span><br>{{ $snapshot['employee_number'] }}</p>
 <div class="small">{{ __('team.issue_date') }}: {{ $snapshot['issue_date'] }}<br>{{ __('team.expiry') }}: {{ $document->expires_at?->format('Y-m-d') ?? __('team.no_expiry') }}</div>
 <img src="{{ $snapshot['signature'] }}" style="height:7mm;max-width:28mm"><div class="small">{{ __('team.authorized') }}</div>
 </div>
@@ -26,8 +26,7 @@ body { font-family: {{ $document->locale === 'bn' ? 'bengali' : 'freeserif' }}; 
 <td><img src="{{ $verifyQr }}" style="width:21mm;height:21mm"><br>{{ __('team.verify_at') }}</td>
 </tr></table>
 <p class="small">{{ __('team.id_notice') }}</p>
-<p class="small">{{ $document->number }}</p>
-<a href="{{ $snapshot['verify_url'] }}">{{ __('team.verify_at') }}</a>
+<p class="small">{{ __('team.number') }}: {{ $document->number }}</p>
 <p class="small">{{ parse_url($snapshot['about_url'], PHP_URL_HOST) }}</p>
 </div>
 </body></html>

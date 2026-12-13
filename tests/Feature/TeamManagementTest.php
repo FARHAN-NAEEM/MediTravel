@@ -113,6 +113,7 @@ class TeamManagementTest extends TestCase
             'summary' => 'Sample introduction.', 'summary_bn' => 'নমুনা পরিচিতি।',
             'is_active' => true, 'is_published' => true, 'sort_order' => 0,
             'additionalDesignations' => [2],
+            'joined_at' => '2026-01-01',
         ])->assertHasNoActionErrors();
         $member = TeamMember::firstOrFail();
         Storage::disk('local')->assertExists($member->photo);
@@ -237,12 +238,76 @@ class TeamManagementTest extends TestCase
         }
     }
 
+    public function test_yearly_numbers_are_permanent_and_old_about_anchors_remain(): void
+    {
+        $first = $this->member(['joined_at' => '2025-12-31']);
+        $second = $this->member(['joined_at' => '2026-01-01']);
+        $this->assertSame('AHC-2025-001', $first->employee_number);
+        $this->assertSame('AHC-2026-001', $second->employee_number);
+        $second->update(['joined_at' => '2024-01-01']);
+        $this->assertSame('AHC-2026-001', $second->fresh()->employee_number);
+        $second->delete();
+        $third = $this->member(['joined_at' => '2026-12-31']);
+        $this->assertSame('AHC-2026-002', $third->employee_number);
+        DB::table('team_number_sequences')->where('year', 2026)->update(['last_number' => 999]);
+        $this->assertSame('AHC-2026-1000', $this->member()->employee_number);
+        $this->get('/about')->assertSee('id="member-'.$first->legacy_employee_number.'"', false)
+            ->assertSee('id="member-'.$first->employee_number.'"', false);
+        $this->expectException(\LogicException::class);
+        $first->forceFill(['employee_number' => 'AHC-2025-999'])->save();
+    }
+
+    public function test_number_migration_preserves_issued_history_and_handles_missing_join_dates(): void
+    {
+        $this->signIn();
+        $document = $this->document();
+        $service = app(TeamDocumentService::class);
+        $service->issue($document);
+        $document->refresh();
+        $snapshot = $document->snapshot;
+        $token = $document->token;
+        $bytes = Storage::disk('local')->get($document->pdf_path);
+        $draft = $this->document();
+        $unknown = $this->member(['joined_at' => null]);
+        $migration = require database_path('migrations/2026_12_14_000001_add_persistent_team_numbers.php');
+        $migration->down();
+        $migration->up();
+        $document->refresh();
+        $this->assertSame('AHC-ID_CARD-'.str_pad((string) $document->id, 7, '0', STR_PAD_LEFT), $document->number);
+        $this->assertSame($snapshot, $document->snapshot);
+        $this->assertSame($token, $document->token);
+        $this->assertSame($bytes, Storage::disk('local')->get($document->pdf_path));
+        $this->get(route('team.verify', $token))->assertOk();
+        $this->assertMatchesRegularExpression('/^ID-[A-Z]{4}-[0-9]{6}$/', $draft->fresh()->number);
+        $unknown->refresh();
+        $this->assertNull($unknown->getRawOriginal('employee_number'));
+        $unknown->update(['joined_at' => '2023-05-10']);
+        $this->assertSame('AHC-2023-001', $unknown->fresh()->employee_number);
+    }
+
+    public function test_document_numbers_are_random_stable_and_match_document_type(): void
+    {
+        $a = $this->document();
+        $b = $this->document();
+        $this->assertMatchesRegularExpression('/^ID-[A-Z]{4}-[0-9]{6}$/', $a->number);
+        $this->assertNotSame($a->number, $b->number);
+        $number = $a->number;
+        $a->update(['signatory' => 'Changed signer']);
+        $this->assertSame($number, $a->fresh()->number);
+        $a->update(['type' => 'noc']);
+        $this->assertMatchesRegularExpression('/^NOC-[A-Z]{4}-[0-9]{6}$/', $a->fresh()->number);
+        $template = file_get_contents(resource_path('views/team/pdf/id_card.blade.php'));
+        $this->assertStringNotContainsString('<a href=', $template);
+        $this->assertStringContainsString('$verifyQr', $template);
+    }
+
     private function member(array $attributes = []): TeamMember
     {
         $path = UploadedFile::fake()->image('portrait.png', 320, 320)->store('team/photos', 'local');
 
         return TeamMember::create(array_merge([
             'name' => 'Sample Member', 'name_bn' => 'নমুনা সদস্য', 'team_designation_id' => 1,
+            'joined_at' => '2026-01-01',
             'photo' => $path, 'summary' => 'Sample introduction.', 'summary_bn' => 'নমুনা পরিচিতি।',
             'biography' => 'A longer introduction.', 'biography_bn' => 'বিস্তারিত পরিচিতি।',
             'is_active' => true, 'is_published' => true,

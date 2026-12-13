@@ -80,6 +80,9 @@ class TeamDocumentService
     private function validate(TeamDocument $document): void
     {
         $member = $document->member;
+        if ($member && ! $member->getRawOriginal('employee_number')) {
+            throw ValidationException::withMessages(['joined_at' => __('team.join_date_required')]);
+        }
         if (! $member || $member->trashed() || ! $member->is_active || ! $member->designation?->is_active) {
             throw ValidationException::withMessages(['team_member_id' => __('team.member_unavailable')]);
         }

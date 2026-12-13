@@ -27,7 +27,8 @@
                     height="724"
                 >
             </a>
-            <nav class="hidden items-center gap-6 text-sm font-semibold text-slate-700 xl:flex">
+            <nav class="hidden items-center gap-4 text-sm font-semibold text-slate-700 xl:flex">
+                <a href="{{ route('about') }}" class="whitespace-nowrap hover:text-tealTrust" @if(request()->routeIs('about')) aria-current="page" @endif>{{ __('team.about') }}</a>
                 <a href="{{ route('doctors.index') }}" class="hover:text-tealTrust">{{ __('site.nav.doctors') }}</a>
                 <a href="{{ route('hospitals.index') }}" class="hover:text-tealTrust">{{ __('site.nav.hospitals') }}</a>
                 <a href="{{ route('hotels.index') }}" class="hover:text-tealTrust">{{ __('site.nav.hotel_booking') }}</a>
@@ -82,6 +83,9 @@
                 </div>
 
                 <nav aria-label="{{ __('site.nav.mobile_title') }}" class="grid gap-2 sm:grid-cols-2">
+                    <a href="{{ route('about') }}" class="flex min-h-14 items-center gap-3 rounded-md border border-slate-200 px-3 py-2.5 font-semibold hover:text-tealTrust">
+                        <x-heroicon-o-user-group class="h-5 w-5 text-tealTrust" />{{ __('team.about') }}
+                    </a>
                     <a href="{{ route('home') }}" @click="mobileNavOpen = false" class="group flex min-h-14 items-center gap-3 rounded-md border px-3 py-2.5 transition {{ request()->routeIs('home') ? 'border-tealTrust/30 bg-tealTrust/10 text-tealTrust' : 'border-slate-200 text-navyDeep hover:border-tealTrust/30 hover:bg-tealTrust/5' }}">
                         <span class="grid h-9 w-9 shrink-0 place-items-center rounded-md bg-cloud text-tealTrust"><x-heroicon-o-home class="h-5 w-5" /></span>
                         <span class="font-semibold">{{ __('site.nav.home') }}</span>

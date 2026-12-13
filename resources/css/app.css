@@ -2,6 +2,7 @@
 
 @import './hospitals.css';
 @import './referrals.css';
+@import './team.css';
 
 @tailwind base;
 @tailwind components;

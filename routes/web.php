@@ -8,6 +8,8 @@ use App\Http\Controllers\InquiryController;
 use App\Http\Controllers\PageController;
 use App\Http\Controllers\SearchController;
 use App\Http\Controllers\SitemapController;
+use App\Http\Controllers\TeamController;
+use App\Http\Controllers\TeamDocumentController;
 use App\Http\Controllers\TrackController;
 use Illuminate\Support\Facades\Route;
 
@@ -47,7 +49,11 @@ Route::get('/visa-support', [PageController::class, 'visaSupport'])->name('visa-
 Route::get('/reviews', [PageController::class, 'reviews'])->name('reviews.index');
 Route::get('/blog', [PageController::class, 'blog'])->name('blog.index');
 Route::get('/blog/{post}', [PageController::class, 'blogShow'])->name('blog.show');
-Route::get('/about', [PageController::class, 'about'])->name('about');
+Route::get('/about', [TeamController::class, 'index'])->name('about');
+Route::get('/team-documents/{document}/preview', [TeamDocumentController::class, 'preview'])->middleware('throttle:20,1')->name('team.documents.preview');
+Route::get('/team-documents/{document}/download', [TeamDocumentController::class, 'download'])->middleware('throttle:20,1')->name('team.documents.download');
+Route::get('/team-photos/{member}', [TeamController::class, 'photo'])->name('team.photo');
+Route::get('/verify/team/{token}', [TeamController::class, 'verify'])->whereUuid('token')->middleware('throttle:60,1')->name('team.verify');
 Route::get('/faq', [PageController::class, 'faq'])->name('faq');
 Route::get('/contact', [PageController::class, 'contact'])->name('contact');
 Route::get('/emi', [PageController::class, 'emi'])->name('emi');

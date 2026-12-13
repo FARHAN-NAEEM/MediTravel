@@ -1,0 +1,32 @@
+# Team and document management
+
+## Deployment
+
+- Run `composer install`, `npm ci`, `npm run build`, `php artisan migrate --force`, then `php artisan db:seed --class=TeamManagementSeeder --force`.
+- Use Composer 2.11+ when updating or validating the lockfile; it includes the security policy in the content hash. This lockfile was generated and validated with Composer 2.11.4, matching CI.
+- The cPanel deployment script runs the new seeder automatically. It initializes designations and About copy only once; it never creates fictional employees or overwrites subsequent admin edits.
+- `APP_URL` must be the canonical HTTPS production URL before issuing documents. QR destinations and the issued PDF are frozen at issue time.
+- Keep `storage/app/private` outside the web root and back it up alongside the database. PDFs, portraits, signatures and seals use this private disk. Only published, active profiles expose their portrait through the checked photo endpoint.
+- PHP GD and mbstring are required. mPDF's bundled FreeSerif regular font is used for Bengali shaping, including the Bengali bold alias because its bold font lacks Bengali glyphs.
+
+## Owner workflow
+
+The owner/super-admin sees **Team & Documents / টিম ও নথি** in the panel.
+
+1. Edit Organization profile in both languages.
+2. Create or edit designations. Display sections are Leadership, Executive and Team; numeric order controls order within each section. Defaults place CEO before CFO before CTO.
+3. Add a member with both names, a portrait and both introductions. Founder/co-founder title is independent of the primary designation; additional designations are optional.
+4. Enable Publish profile to show the member on `/about`. Archiving hides the member and preserves their ID and document history. Restore is available through the archived filter.
+5. From a member's row, create a document. Choose ID card or NOC and the document's language. Upload an authorized signature, and an optional seal. NOC wording, purpose, recipient and applicable dates must be reviewed by an authorized officer.
+6. Save the draft, preview its PDF, then choose **Approve & issue**. Issuing stores an immutable PDF and identity snapshot. Download does not regenerate it from a changed profile.
+7. Revoke an issued document with a reason. Reissue by creating a new draft, never by editing the issued copy.
+
+The primary QR goes to the member anchor on the About page. ID cards also have a verification QR. Both document types include a private-token verification URL. The public verification page exposes only document identity, member name, designation, issue/expiry dates and status, never the NOC statement, recipient, signature or seal. Draft tokens return 404. Archived/inactive members invalidate current credentials; revocation is permanent.
+
+## Checks
+
+Application and CI dependencies continue to support PHP 8.2. The optional Pint formatter is isolated in `tools/pint` because its patched version requires PHP 8.3+. On a PHP 8.3+ development machine, run `composer --working-dir=tools/pint install`, then `php tools/pint/vendor/bin/pint` from the repository root. The vulnerable older formatter is not installed with the application; the mandatory Composer audit remains enabled.
+
+`php artisan test --filter=TeamManagementTest` covers access control, bilingual ordering, uploads, archive/restore, immutable PDFs, expiry, private data and document actions. Tests use only in-memory SQLite and fake storage.
+
+Set `TEAM_QA_OUTPUT` to an ignored local folder to export sample PDFs and populated HTML fixtures. `scripts/qa-team-responsive.cjs` uses those fixtures to check 390, 768, 1280 and 1440 pixel viewports in both languages and live locale switching. It expects a local server on port 8000, Edge, and a Playwright module supplied through `PLAYWRIGHT_MODULE` or the Node module path. Fixtures use sample identities and the logo in place of real portraits; they are never seeded into the public site.

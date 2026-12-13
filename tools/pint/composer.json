@@ -1,0 +1,12 @@
+{
+    "name": "asian-health-connect/formatting-tools",
+    "description": "Optional isolated formatter for PHP 8.3+ development environments.",
+    "type": "project",
+    "require": {
+        "php": "^8.3",
+        "laravel/pint": "^1.32.2"
+    },
+    "config": {
+        "allow-plugins": false
+    }
+}

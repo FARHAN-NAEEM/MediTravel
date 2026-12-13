@@ -1,4 +1,5 @@
 /vendor
+/tools/pint/vendor/
 /node_modules
 /public/build
 /public/hot
@@ -8,6 +9,7 @@
 !/storage/app/public/.gitignore
 /storage/app/apollo-roster-raw.jsonl
 /storage/app/imports/
+/storage/app/team-qa/
 /storage/app/*.sql
 /storage/app/*-failed-migration.ibd
 /storage/framework/testing/

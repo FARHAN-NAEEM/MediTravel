@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'join_date_required' => 'Save the member with their joining date before creating a new document.',
     'about' => 'About Us',
     'brand' => 'Asian Health Connect',
     'eyebrow' => 'The people behind your care journey',

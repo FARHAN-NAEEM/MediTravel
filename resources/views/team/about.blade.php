@@ -21,6 +21,9 @@
                     <div class="team-grid team-grid--{{ $section }}">
                         @foreach ($groups[$section] as $member)
                             <article class="team-profile" id="member-{{ $member->employee_number }}">
+                                @if ($member->employee_number !== $member->legacy_employee_number)
+                                    <span id="member-{{ $member->legacy_employee_number }}" style="scroll-margin-top: 6rem" aria-hidden="true"></span>
+                                @endif
                                 <div class="team-portrait">
                                     @if ($member->photo)
                                         <img src="{{ $member->photoUrl() }}" alt="{{ $member->localized('name') }}" width="320" height="320" loading="lazy">

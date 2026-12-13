@@ -51,7 +51,7 @@ class TeamMemberResource extends Resource
             Forms\Components\TextInput::make('founder_title')->label(__('team.founder').' (English)')->maxLength(100),
             Forms\Components\TextInput::make('founder_title_bn')->label(__('team.founder').' (বাংলা)')->maxLength(100),
             Forms\Components\FileUpload::make('photo')->label(__('team.photo'))->disk('local')->directory('team/photos')->visibility('private')->image()->acceptedFileTypes(['image/jpeg', 'image/png'])->maxSize(2048)->imageEditor()->imageResizeMode('cover')->imageCropAspectRatio('1:1')->imageResizeTargetWidth(640)->imageResizeTargetHeight(640)->required(),
-            Forms\Components\DatePicker::make('joined_at')->label(__('team.joined'))->maxDate(now()),
+            Forms\Components\DatePicker::make('joined_at')->label(__('team.joined'))->required()->maxDate(now()),
             Forms\Components\Textarea::make('summary')->label(__('team.summary').' (English)')->required()->maxLength(500)->rows(3),
             Forms\Components\Textarea::make('summary_bn')->label(__('team.summary').' (বাংলা)')->required()->maxLength(500)->rows(3),
             Forms\Components\Textarea::make('biography')->label(__('team.biography').' (English)')->maxLength(10000)->rows(6),

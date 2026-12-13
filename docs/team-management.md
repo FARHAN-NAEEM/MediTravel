@@ -11,6 +11,10 @@
 
 ## Owner workflow
 
+Employee IDs use the saved joining year and a database-locked yearly sequence, for example `AHC-2026-001`. The sequence includes archived members, never reuses numbers, and grows past three digits after 999. Once allocated, the ID does not change when the joining date is edited. Existing members without a joining date retain their legacy ID until an owner fills and saves the date; new documents cannot be issued for them until then.
+
+New and existing draft documents receive random identifiers such as `ID-KRMT-582741` or `NOC-BXWP-936205`, protected by a unique database index. Changing a draft's document type assigns a matching new identifier. Issued/revoked document numbers, snapshots, PDF files and verification tokens are preserved. Both legacy and new member anchors remain on published About profiles. The extra ID-card verification text link is removed; both QR codes and captions remain. Revoke/reissue to replace an already issued card; it is never silently regenerated.
+
 The owner/super-admin sees **Team & Documents / টিম ও নথি** in the panel.
 
 1. Edit Organization profile in both languages.

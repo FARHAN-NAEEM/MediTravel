@@ -3,6 +3,7 @@
 ## Deployment
 
 - Run `composer install`, `npm ci`, `npm run build`, `php artisan migrate --force`, then `php artisan db:seed --class=TeamManagementSeeder --force`.
+- Use Composer 2.11+ when updating or validating the lockfile; it includes the security policy in the content hash. This lockfile was generated and validated with Composer 2.11.4, matching CI.
 - The cPanel deployment script runs the new seeder automatically. It initializes designations and About copy only once; it never creates fictional employees or overwrites subsequent admin edits.
 - `APP_URL` must be the canonical HTTPS production URL before issuing documents. QR destinations and the issued PDF are frozen at issue time.
 - Keep `storage/app/private` outside the web root and back it up alongside the database. PDFs, portraits, signatures and seals use this private disk. Only published, active profiles expose their portrait through the checked photo endpoint.

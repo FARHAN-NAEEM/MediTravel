@@ -11,4 +11,9 @@ class TeamAboutSetting extends Model
     use AuditsTeamChanges, HasLocalizedContent;
 
     protected $guarded = [];
+
+    protected function casts(): array
+    {
+        return ['noc_phone_ids' => 'array'];
+    }
 }

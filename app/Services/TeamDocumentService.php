@@ -139,6 +139,11 @@ class TeamDocumentService
             'verify_url' => rtrim(config('app.url'), '/').'/verify/team/'.$document->token,
         ];
 
+        if ($document->type === 'noc') {
+            $snapshot['letterhead'] = app(NocLetterheadService::class)->snapshot();
+            $snapshot['logo'] = 'data:image/png;base64,'.base64_encode(file_get_contents(public_path('images/asian-health-connect-logo.png')));
+        }
+
         return $snapshot;
     }
 
@@ -152,12 +157,21 @@ class TeamDocumentService
         $originalLocale = app()->getLocale();
         app()->setLocale($document->locale);
         try {
+            $letterhead = $snapshot['letterhead'] ?? ['website' => config('app.url'), 'phones' => [], 'emails' => [], 'offices' => []];
+            $officeTextLength = collect($letterhead['offices'])->sum(fn ($office) => mb_strlen(implode(' ', array_filter($office))));
+            $compactOffices = count($letterhead['offices']) <= 3 && $officeTextLength <= 650;
+            $footerMargin = $compactOffices && count($letterhead['offices']) ? 60 : 32;
             $pdf = new Mpdf([
                 'mode' => 'utf-8', 'format' => $document->type === 'id_card' ? [54, 85.6] : 'A4',
                 'margin_left' => $document->type === 'id_card' ? 4 : 18,
                 'margin_right' => $document->type === 'id_card' ? 4 : 18,
-                'margin_top' => $document->type === 'id_card' ? 3 : 15,
-                'margin_bottom' => $document->type === 'id_card' ? 3 : 15,
+                'margin_top' => $document->type === 'id_card' ? 3 : 47,
+                'margin_bottom' => $document->type === 'id_card' ? 3 : $footerMargin,
+                'margin_header' => 12,
+                'margin_footer' => 10,
+                'setAutoTopMargin' => $document->type === 'noc' ? 'stretch' : false,
+                'setAutoBottomMargin' => $document->type === 'noc' ? 'stretch' : false,
+                'autoMarginPadding' => 5,
                 'default_font' => $document->locale === 'bn' ? 'bengali' : 'freeserif',
                 'fontdata' => array_merge((new FontVariables)->getDefaults()['fontdata'], [
                     // FreeSerif's regular face includes Bengali shaping; its bold face does not.
@@ -167,7 +181,9 @@ class TeamDocumentService
             ]);
             $pdf->SetTitle($document->number);
             $pdf->SetAuthor('Asian Health Connect');
-            $pdf->imageVars['logo'] = file_get_contents(public_path('images/asian-health-connect-logo.png'));
+            $pdf->imageVars['logo'] = isset($snapshot['logo'])
+                ? base64_decode(explode(',', $snapshot['logo'], 2)[1])
+                : file_get_contents(public_path('images/asian-health-connect-logo.png'));
             $pdf->imageVars['qr'] = base64_decode(explode(',', $this->qr($snapshot['about_url']), 2)[1]);
             $pdf->imageVars['verifyQr'] = base64_decode(explode(',', $this->qr($snapshot['verify_url']), 2)[1]);
             foreach (['photo', 'signature', 'seal'] as $image) {
@@ -176,11 +192,21 @@ class TeamDocumentService
                     $snapshot[$image] = 'var:'.$image;
                 }
             }
+            if ($document->type === 'noc') {
+                $letterheadData = [
+                    'document' => $document, 'letterhead' => $letterhead, 'compactOffices' => $compactOffices, 'draft' => $draft,
+                    'font' => $document->locale === 'bn' ? 'bengali' : 'freeserif',
+                    'suffix' => $document->locale === 'bn' ? '_bn' : '',
+                ];
+                $pdf->SetHTMLHeader(view('team.pdf.noc-header', $letterheadData)->render());
+                $pdf->SetHTMLFooter(view('team.pdf.noc-footer', $letterheadData)->render());
+            }
             $pdf->WriteHTML(view('team.pdf.'.$document->type, [
                 'document' => $document, 'snapshot' => $snapshot, 'draft' => $draft,
                 'qr' => 'var:qr',
                 'verifyQr' => 'var:verifyQr',
                 'logo' => 'var:logo',
+                'letterhead' => $letterhead, 'compactOffices' => $compactOffices,
                 'suffix' => $document->locale === 'bn' ? '_bn' : '',
             ])->render());
 

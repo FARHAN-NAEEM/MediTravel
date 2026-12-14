@@ -29,6 +29,8 @@ The primary QR goes to the member anchor on the About page. New ID cards and NOC
 
 ## NOC letterhead
 
+ID cards and their public verification pages show the expiry date, not the issue date. Issue timestamps remain stored for the audit history. NOC PDFs and verification pages still show the issue date. Existing issued PDF files are immutable; create a replacement card to apply the new printed layout to an older card. Existing verification QR URLs automatically use the updated display.
+
 - Under **Organization profile > NOC letterhead contacts**, select up to two active phone channels, and the General enquiries and Partnerships email channels. These selectors reference **Site Settings > Contact Channels**; changing a number or email there updates future drafts/issuance. The same email cannot fill both roles.
 - With no selections, the first two active phones/emails in footer display order are used. Fallback emails keep their existing labels. A selected channel that is deactivated or deleted is omitted, not replaced with an unrelated contact. Clear the selections to return to automatic selection.
 - All active **Office Locations**, including their bilingual addresses and office phone numbers, are included. Up to three short addresses fit in the footer; larger/longer directories continue on separate pages. Central Contact and the document/page references remain in the footer. Header/footer space expands to avoid overlap; office details are never silently truncated.

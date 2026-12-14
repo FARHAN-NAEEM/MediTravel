@@ -4,12 +4,16 @@ namespace Tests\Feature;
 
 use App\Filament\Resources\TeamDocumentResource\Pages\ManageRecords as ManageDocuments;
 use App\Filament\Resources\TeamMemberResource\Pages\ManageRecords as ManageMembers;
+use App\Filament\Resources\TeamAboutSettingResource\Pages\ManageRecords as ManageSettings;
+use App\Models\ContactChannel;
+use App\Models\OfficeLocation;
 use App\Models\TeamAboutSetting;
 use App\Models\TeamDesignation;
 use App\Models\TeamDocument;
 use App\Models\TeamMember;
 use App\Models\User;
 use App\Services\TeamDocumentService;
+use App\Services\NocLetterheadService;
 use App\Support\AdminAccess;
 use Database\Seeders\TeamManagementSeeder;
 use Filament\Facades\Filament;
@@ -299,6 +303,156 @@ class TeamManagementTest extends TestCase
         $template = file_get_contents(resource_path('views/team/pdf/id_card.blade.php'));
         $this->assertStringNotContainsString('<a href=', $template);
         $this->assertStringContainsString('$verifyQr', $template);
+    }
+
+    public function test_noc_contacts_are_selected_from_active_footer_records_and_frozen_on_issue(): void
+    {
+        $this->signIn();
+        config(['app.url' => 'https://asianhealthconnect.com']);
+        $this->nocContacts(2);
+        $phone = ContactChannel::where('type', 'phone')->first();
+        $emails = ContactChannel::where('type', 'email')->get();
+        $settings = TeamAboutSetting::findOrFail(1);
+        Livewire::test(ManageSettings::class)->callTableAction('edit', $settings, data: [
+            'noc_phone_ids' => [$phone->id], 'noc_general_email_id' => $emails[0]->id,
+            'noc_partnership_email_id' => $emails[1]->id,
+        ])->assertHasNoTableActionErrors();
+        $service = app(TeamDocumentService::class);
+        foreach (['en', 'bn'] as $locale) {
+            $document = $this->document([
+                'type' => 'noc', 'locale' => $locale,
+                'statement' => $locale === 'en'
+                    ? "This is to confirm that the member named above is employed by Asian Health Connect. The company has no objection to the proposed travel during the approved period.\n\nEmployment remains active and subject to the company's applicable policies."
+                    : "উপরে উল্লিখিত সদস্য এশিয়ান হেলথ কানেক্টে কর্মরত আছেন। অনুমোদিত সময়কালে তাঁর প্রস্তাবিত ভ্রমণে প্রতিষ্ঠানের কোনো আপত্তি নেই।\n\nতাঁর চাকরি বহাল থাকবে এবং প্রতিষ্ঠানের প্রযোজ্য নীতিমালা অনুসরণ করা হবে।",
+                'period_from' => today()->addDays(1), 'period_to' => today()->addDays(5),
+                'seal_path' => UploadedFile::fake()->image('seal.png', 120, 120)->store('team/seals', 'local'),
+            ]);
+            $service->issue($document);
+            $document->refresh();
+            $snapshot = $document->snapshot;
+            $bytes = Storage::disk('local')->get($document->pdf_path);
+            $this->assertSame([$phone->value], $snapshot['letterhead']['phones']);
+            $this->assertCount(2, $snapshot['letterhead']['offices']);
+            $this->assertSame('General enquiries', $snapshot['letterhead']['emails'][0]['label']);
+            $this->assertSame('https://asianhealthconnect.com/verify/team/'.$document->token, $snapshot['verify_url']);
+            $this->assertStringStartsWith('data:image/png;base64,', $snapshot['logo']);
+            if ($output = getenv('TEAM_QA_OUTPUT')) {
+                File::ensureDirectoryExists($output);
+                file_put_contents($output.'/letterhead-'.$locale.'.pdf', $bytes);
+                file_put_contents($output.'/letterhead-'.$locale.'.json', json_encode([
+                    'about_url' => $snapshot['about_url'], 'verify_url' => $snapshot['verify_url'],
+                ]));
+            }
+            $this->assertSame(1, (new PdfReader(new PdfParser(StreamReader::createByString($bytes))))->getPageCount());
+            $office = OfficeLocation::first();
+            $office->update(['address' => 'Updated office address']);
+            $this->assertSame($snapshot, $document->fresh()->snapshot);
+            $this->assertSame($bytes, Storage::disk('local')->get($document->pdf_path));
+            $this->get(route('team.verify', $document->token))->assertOk();
+            $this->assertSame('Updated office address', app(NocLetterheadService::class)->snapshot()['offices'][0]['address']);
+        }
+        $phone->update(['is_active' => false]);
+        $this->assertSame([], app(NocLetterheadService::class)->snapshot()['phones']);
+        $emails[0]->delete();
+        $this->assertCount(1, app(NocLetterheadService::class)->snapshot()['emails']);
+        $template = file_get_contents(resource_path('views/team/pdf/noc.blade.php'));
+        $this->assertStringContainsString('$verifyQr', $template);
+        $this->assertStringContainsString('$qr', $template);
+        $this->assertStringNotContainsString('<a href=', $template);
+    }
+
+    public function test_noc_contact_preferences_reject_wrong_types_and_excess_phone_selections(): void
+    {
+        $this->signIn();
+        $this->nocContacts(0);
+        $settings = TeamAboutSetting::findOrFail(1);
+        Livewire::test(ManageSettings::class)->callTableAction('edit', $settings, data: [
+            'noc_phone_ids' => [], 'noc_general_email_id' => null, 'noc_partnership_email_id' => null,
+        ])->assertHasNoTableActionErrors();
+        $this->assertCount(2, app(NocLetterheadService::class)->snapshot()['phones']);
+        $this->assertCount(2, app(NocLetterheadService::class)->snapshot()['emails']);
+        $email = ContactChannel::where('type', 'email')->first();
+        Livewire::test(ManageSettings::class)->callTableAction('edit', $settings, data: [
+            'noc_phone_ids' => [$email->id],
+        ])->assertHasTableActionErrors();
+        Livewire::test(ManageSettings::class)->callTableAction('edit', $settings, data: [
+            'noc_phone_ids' => ContactChannel::where('type', 'phone')->pluck('id')->all(),
+        ])->assertHasTableActionErrors();
+        Livewire::test(ManageSettings::class)->callTableAction('edit', $settings, data: [
+            'noc_general_email_id' => $email->id, 'noc_partnership_email_id' => $email->id,
+        ])->assertHasTableActionErrors();
+    }
+
+    public function test_long_nocs_and_eight_offices_have_continuation_pages_without_dropping_offices(): void
+    {
+        $this->signIn();
+        $this->nocContacts(8);
+        OfficeLocation::create(['name' => 'Hidden office', 'district' => 'Hidden', 'address' => 'Hidden address', 'is_active' => false]);
+        foreach (['en', 'bn'] as $locale) {
+            $document = $this->document(['type' => 'noc', 'locale' => $locale,
+                'statement' => str_repeat($locale === 'en' ? "Approved travel statement for the employee.\n\n" : "সদস্যের ভ্রমণের জন্য অনুমোদিত বক্তব্য।\n\n", 45),
+            ]);
+            $bytes = app(TeamDocumentService::class)->preview($document);
+            $this->assertGreaterThan(2, (new PdfReader(new PdfParser(StreamReader::createByString($bytes))))->getPageCount());
+            $contacts = app(NocLetterheadService::class)->snapshot();
+            $this->assertCount(8, $contacts['offices']);
+            $this->assertCount(2, $contacts['phones']);
+            $this->assertCount(2, $contacts['emails']);
+            if ($output = getenv('TEAM_QA_OUTPUT')) {
+                file_put_contents($output.'/long-noc-'.$locale.'.pdf', $bytes);
+            }
+        }
+    }
+
+    public function test_noc_date_pairs_and_legacy_issued_documents_remain_protected(): void
+    {
+        $this->signIn();
+        $document = $this->document(['type' => 'noc', 'period_from' => today(), 'period_to' => null]);
+        $service = app(TeamDocumentService::class);
+        foreach ([null, today()->subDay()->format('Y-m-d')] as $end) {
+            $document->update(['period_to' => $end]);
+            try {
+                $service->issue($document);
+                $this->fail('Invalid approved period was accepted.');
+            } catch (ValidationException $error) {
+                $this->assertArrayHasKey('period_to', $error->errors());
+            }
+        }
+        $document->update(['period_from' => null, 'period_to' => null]);
+        $service->issue($document);
+        $document->refresh();
+        $legacySnapshot = $document->snapshot;
+        unset($legacySnapshot['letterhead'], $legacySnapshot['logo']);
+        DB::table('team_documents')->where('id', $document->id)->update([
+            'snapshot' => json_encode($legacySnapshot), 'document_number' => 'AHC-NOC-0000001',
+        ]);
+        $bytes = Storage::disk('local')->get($document->pdf_path);
+        $token = $document->token;
+        $migration = require database_path('migrations/2026_12_14_000002_add_noc_contact_preferences.php');
+        $migration->down();
+        $migration->up();
+        $this->assertSame($legacySnapshot, $document->fresh()->snapshot);
+        $this->assertSame($token, $document->fresh()->token);
+        $this->assertSame('AHC-NOC-0000001', $document->fresh()->number);
+        $this->get(route('team.documents.download', $document))->assertOk();
+        $this->assertSame($bytes, Storage::disk('local')->get($document->pdf_path));
+        $this->get(route('team.verify', $token))->assertOk();
+    }
+
+    private function nocContacts(int $offices): void
+    {
+        foreach (range(1, 3) as $index) {
+            ContactChannel::create(['type' => 'phone', 'label' => 'Support '.$index, 'value' => '+880170000000'.$index, 'is_active' => true, 'sort_order' => $index]);
+        }
+        foreach (['General enquiries', 'Partnerships'] as $index => $label) {
+            ContactChannel::create(['type' => 'email', 'label' => $label, 'label_bn' => $index ? 'পার্টনারশিপ' : 'সাধারণ যোগাযোগ',
+                'value' => ($index ? 'partnerships' : 'info').'@example.test', 'is_active' => true, 'sort_order' => $index]);
+        }
+        for ($index = 1; $index <= $offices; $index++) {
+            OfficeLocation::create(['name' => 'Office '.$index, 'name_bn' => 'অফিস '.$index,
+                'district' => 'Dhaka', 'district_bn' => 'ঢাকা', 'address' => 'Sector 11, Dhaka, Bangladesh',
+                'address_bn' => 'সেক্টর ১১, ঢাকা, বাংলাদেশ', 'phone' => '+8801700000000', 'is_active' => true, 'sort_order' => $index]);
+        }
     }
 
     private function member(array $attributes = []): TeamMember

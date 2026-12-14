@@ -14,7 +14,7 @@ body { font-family: {{ $document->locale === 'bn' ? 'bengali' : 'freeserif' }}; 
 <div class="name">{{ $snapshot['name'.$suffix] }}</div>
 <p class="role">{{ $snapshot['designation'.$suffix] }}</p>
 <p class="number"><span class="small">{{ __('team.employee_id') }}:</span><br>{{ $snapshot['employee_number'] }}</p>
-<div class="small">{{ __('team.issue_date') }}: {{ $snapshot['issue_date'] }}<br>{{ __('team.expiry') }}: {{ $document->expires_at?->format('Y-m-d') ?? __('team.no_expiry') }}</div>
+<div class="small">{{ __('team.expiry') }}: {{ $document->expires_at?->format('Y-m-d') ?? __('team.no_expiry') }}</div>
 <img src="{{ $snapshot['signature'] }}" style="height:7mm;max-width:28mm"><div class="small">{{ __('team.authorized') }}</div>
 </div>
 <pagebreak />

@@ -12,7 +12,7 @@
                     'employee' => $document->snapshot['name'.(app()->getLocale() === 'bn' ? '_bn' : '')],
                     'employee_id' => $document->snapshot['employee_number'],
                     'designation' => $document->snapshot['designation'.(app()->getLocale() === 'bn' ? '_bn' : '')],
-                    'issue_date' => $document->issued_at?->format('Y-m-d'),
+                    ...($document->type === 'noc' ? ['issue_date' => $document->issued_at?->format('Y-m-d')] : []),
                     'expiry' => $document->expires_at?->format('Y-m-d') ?? __('team.no_expiry'),
                 ] as $label => $value)
                     <div class="min-w-0"><dt class="text-sm text-slate-500">{{ __('team.'.$label) }}</dt><dd class="mt-1 break-words font-semibold">{{ $value }}</dd></div>

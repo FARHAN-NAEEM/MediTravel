@@ -439,6 +439,40 @@ class TeamManagementTest extends TestCase
         $this->get(route('team.verify', $token))->assertOk();
     }
 
+    public function test_id_cards_hide_issue_date_but_keep_expiry_and_noc_issue_date(): void
+    {
+        $this->signIn();
+        foreach (['id_card', 'noc'] as $type) {
+            $document = $this->document(['type' => $type]);
+            app(TeamDocumentService::class)->issue($document);
+            $document->refresh();
+            $snapshot = $document->snapshot;
+            $issuedAt = $document->issued_at;
+            $bytes = Storage::disk('local')->get($document->pdf_path);
+            foreach (['en', 'bn'] as $locale) {
+                $response = $this->withSession(['locale' => $locale])->get(route('team.verify', $document->token))->assertOk();
+                $response->assertSee(trans('team.expiry', [], $locale))->assertSee($document->expires_at->format('Y-m-d'));
+                if ($type === 'id_card') {
+                    $response->assertDontSee(trans('team.issue_date', [], $locale));
+                    $response->assertDontSee($issuedAt->format('Y-m-d'));
+                    $html = view('team.pdf.id_card', [
+                        'document' => $document, 'snapshot' => $snapshot, 'draft' => false,
+                        'logo' => 'var:logo', 'qr' => 'var:qr', 'verifyQr' => 'var:verifyQr',
+                        'suffix' => $locale === 'bn' ? '_bn' : '',
+                    ])->render();
+                    $this->assertStringNotContainsString(trans('team.issue_date', [], $locale), $html);
+                    $this->assertStringNotContainsString($snapshot['issue_date'], $html);
+                    $this->assertStringContainsString($document->expires_at->format('Y-m-d'), $html);
+                } else {
+                    $response->assertSee(trans('team.issue_date', [], $locale))->assertSee($issuedAt->format('Y-m-d'));
+                }
+            }
+            $this->assertSame($snapshot, $document->fresh()->snapshot);
+            $this->assertTrue($issuedAt->equalTo($document->fresh()->issued_at));
+            $this->assertSame($bytes, Storage::disk('local')->get($document->pdf_path));
+        }
+    }
+
     private function nocContacts(int $offices): void
     {
         foreach (range(1, 3) as $index) {

@@ -4,11 +4,16 @@ set -Eeuo pipefail
 
 APP_DIR="/home/asianhea/asian-health-connect"
 PUBLIC_DIR="/home/asianhea/public_html"
-PHP_BIN="/opt/cpanel/ea-php83/root/usr/bin/php"
+PHP_BIN="/opt/alt/php83/usr/bin/php"
 COMPOSER_BIN="/usr/local/bin/composer"
 BUILD_DIR="$APP_DIR/.deploy/build"
 
 cd "$APP_DIR"
+
+if [[ ! -x "$PHP_BIN" ]] || ! "$PHP_BIN" -r 'exit(PHP_VERSION_ID >= 80300 && extension_loaded("intl") && extension_loaded("pdo_mysql") ? 0 : 1);'; then
+    echo "Deployment stopped: Alt-PHP 8.3 with intl and pdo_mysql is required." >&2
+    exit 1
+fi
 
 if [[ ! -f .env ]]; then
     echo "Deployment stopped: $APP_DIR/.env is missing." >&2

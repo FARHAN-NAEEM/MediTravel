@@ -27,8 +27,19 @@ class ReferralNetwork
 
     public function access(User $actor, ReferralCase $case): void
     {
-        abort_unless($actor->is_active && ! $actor->trashed() && $actor->can(AdminAccess::PANEL_PERMISSION)
-            && ($actor->isOwner() || $case->assigned_to === $actor->id), 403);
+        $this->staff($actor);
+        abort_unless($actor->isOwner() || $case->assigned_to === $actor->id, 403);
+    }
+
+    public function staff(User $actor): void
+    {
+        abort_unless($actor->is_active && ! $actor->trashed() && $actor->can(AdminAccess::PANEL_PERMISSION), 403);
+    }
+
+    public function manageAgent(User $actor, int $agentId): void
+    {
+        $this->staff($actor);
+        abort_unless(ReferralAgent::managedBy($actor)->whereKey($agentId)->exists(), 403);
     }
 
     public function audit(?User $actor, string $action, string $note, ?ReferralCase $case = null, ?ReferralAgent $agent = null, array $changes = []): void
@@ -39,24 +50,42 @@ class ReferralNetwork
 
     public function saveAgent(User $actor, array $data, ?ReferralAgent $agent = null): ReferralAgent
     {
-        $this->owner($actor);
-        $data['email'] = strtolower(trim($data['email'] ?? ''));
+        $this->staff($actor);
+        if ($agent) {
+            $this->manageAgent($actor, $agent->id);
+        }
+        if (! $actor->isOwner()) {
+            unset($data['is_active']);
+            if ($agent) {
+                unset($data['email']);
+            }
+        }
+        if (isset($data['email']) && is_string($data['email'])) {
+            $data['email'] = strtolower(trim($data['email']));
+        }
         $values = Validator::make($data, [
             'name' => 'required|string|max:120', 'business_name' => 'required|string|max:180',
-            'email' => ['required', 'email', 'max:190', Rule::unique('referral_agents')->ignore($agent?->id)],
+            'email' => [$agent && ! $actor->isOwner() ? 'sometimes' : 'required', 'email', 'max:190', Rule::unique('referral_agents')->ignore($agent?->id)],
             'phone' => 'required|string|max:32', 'district' => 'required|string|max:100',
-            'address' => 'nullable|string|max:1000', 'payment_details' => 'nullable|string|max:2000',
-            'is_active' => 'required|boolean', 'reason' => 'required|string|max:1000',
+            'address' => 'required|string|max:1000',
+            'payment_details' => $actor->isOwner() || ! $agent?->approved_at ? 'required|string|max:2000' : 'sometimes|string|max:2000',
+            'is_active' => 'sometimes|boolean', 'reason' => 'required|string|max:1000',
         ])->validate();
 
         return DB::transaction(function () use ($actor, $values, $agent) {
             $agent = $agent ? ReferralAgent::lockForUpdate()->findOrFail($agent->id) : new ReferralAgent;
-            $old = $agent->only(['name', 'business_name', 'email', 'is_active']);
+            if (! $actor->isOwner() && $agent->approved_at) {
+                unset($values['payment_details'], $values['is_active']);
+            }
+            $old = $agent->only(['name', 'business_name', 'email', 'phone', 'district', 'address', 'is_active', 'approved_by']);
             $oldPayment = $agent->payment_details;
             $exists = $agent->exists;
             $agent->fill(collect($values)->except('reason')->all());
             $agent->phone = Money::phone($values['phone']);
             if (! $exists) {
+                if (! $actor->isOwner()) {
+                    $agent->is_active = false;
+                }
                 $agent->code = 'AHC-AG-'.Str::upper(Str::random(10));
                 $agent->password = Str::random(64);
             } elseif ($agent->isDirty(['email', 'is_active'])) {
@@ -69,21 +98,56 @@ class ReferralNetwork
                 $agent->approved_by = $actor->id;
             }
             $agent->save();
-            $this->audit($actor, $exists ? 'agent_updated' : 'agent_created', $values['reason'], agent: $agent,
+            $action = ! $exists ? 'agent_created' : ($agent->wasChanged('is_active') ? ($agent->is_active ? 'agent_activated' : 'agent_deactivated') : 'agent_updated');
+            $this->audit($actor, $action, $values['reason'], agent: $agent,
                 changes: ['before' => $old, 'after' => $agent->only(array_keys($old)), 'payment_details_changed' => $oldPayment !== $agent->payment_details]);
 
             return $agent->refresh();
         });
     }
 
+    public function changeAgentStatus(User $actor, ReferralAgent $agent, bool $active, string $reason, ?string $percentage = null): void
+    {
+        $this->manageAgent($actor, $agent->id);
+        $this->reason($reason);
+
+        DB::transaction(function () use ($actor, $agent, $active, $reason, $percentage): void {
+            $agent = ReferralAgent::lockForUpdate()->findOrFail($agent->id);
+            abort_unless($agent->canToggleStatus($actor), 403);
+            $this->ensure($agent->is_active !== $active, 'এজেন্টের অবস্থা ইতোমধ্যে বদলেছে। তালিকা রিফ্রেশ করুন।');
+            $initialRule = null;
+            if ($active && ! $agent->approved_at) {
+                if ($percentage === null) {
+                    throw ValidationException::withMessages(['status_percentage' => 'প্রথমবার সক্রিয় করার জন্য এজেন্টের কমিশনের হার দিন।']);
+                }
+                $initialRule = $this->createRule($actor, [
+                    'agent_id' => $agent->id, 'percentage' => $percentage,
+                    'effective_from' => now(), 'reason' => $reason,
+                ]);
+                $agent->approved_at = now();
+                $agent->approved_by = $actor->id;
+            }
+            $agent->is_active = $active;
+            $agent->session_version++;
+            $agent->remember_token = null;
+            $agent->save();
+            DB::table('agent_password_reset_tokens')->where('email', $agent->email)->delete();
+            $this->audit($actor, $active ? 'agent_activated' : 'agent_deactivated', $reason, agent: $agent,
+                changes: ['before' => ['is_active' => ! $active], 'after' => ['is_active' => $active],
+                    'rule_id' => $initialRule?->id, 'rate_bps' => $initialRule?->rate_bps]);
+        });
+    }
+
     public function createRule(User $actor, array $data): ReferralCommissionRule
     {
-        $this->owner($actor);
+        $this->staff($actor);
         $data = Validator::make($data, [
             'agent_id' => 'required|exists:referral_agents,id', 'hospital_id' => 'nullable|exists:hospitals,id',
             'treatment_id' => 'nullable|exists:treatments,id', 'percentage' => 'required|string',
             'effective_from' => 'required|date', 'reason' => 'required|string|max:1000',
         ])->validate();
+
+        $this->manageAgent($actor, (int) $data['agent_id']);
 
         return DB::transaction(function () use ($actor, $data) {
             $rule = ReferralCommissionRule::create(collect($data)->except('percentage')->all() + [
@@ -97,7 +161,7 @@ class ReferralNetwork
 
     public function disableRule(User $actor, ReferralCommissionRule $rule, string $reason): void
     {
-        $this->owner($actor);
+        $this->manageAgent($actor, $rule->agent_id);
         $this->reason($reason);
         DB::transaction(function () use ($actor, $rule, $reason) {
             $rule->update(['is_active' => false]);
@@ -144,7 +208,12 @@ class ReferralNetwork
             'name' => 'required|string|max:120', 'phone' => 'required|string|max:32',
             'district' => 'nullable|string|max:100', 'request_summary' => 'nullable|string|max:1000',
             'hospital_id' => 'nullable|exists:hospitals,id', 'treatment_id' => 'nullable|exists:treatments,id',
+            'requested_hospital' => 'nullable|string|max:160|prohibits:hospital_id',
+            'requested_treatment' => 'nullable|string|max:160|prohibits:treatment_id',
             'contact_consent' => 'accepted', 'submission_key' => 'required|uuid',
+        ], [
+            'requested_hospital.prohibits' => 'হাসপাতাল তালিকা থেকে বেছে নিন অথবা অন্য হাসপাতালের নাম লিখুন। দুটো একসঙ্গে দেওয়া যাবে না।',
+            'requested_treatment.prohibits' => 'ট্রিটমেন্ট তালিকা থেকে বেছে নিন অথবা অন্য ট্রিটমেন্টের নাম লিখুন। দুটো একসঙ্গে দেওয়া যাবে না।',
         ])->validate();
 
         return DB::transaction(function () use ($agent, $values, $source, $actor) {
@@ -164,6 +233,8 @@ class ReferralNetwork
                 'reference' => 'AHC-REF-'.Str::upper(Str::random(12)), 'submission_key' => $values['submission_key'],
                 'agent_id' => $agent->id, 'patient_id' => $patient->id, 'source' => $source,
                 'hospital_id' => $values['hospital_id'] ?? null, 'treatment_id' => $values['treatment_id'] ?? null,
+                'requested_hospital' => $values['requested_hospital'] ?? null,
+                'requested_treatment' => $values['requested_treatment'] ?? null,
                 'request_summary' => $values['request_summary'] ?? null, 'contact_requested_at' => now(), 'status' => 'new',
             ]);
             $this->audit($actor, 'submitted', 'Contact permission requested via '.$source, $case);
@@ -277,11 +348,12 @@ class ReferralNetwork
 
     public function overrideRate(User $actor, ReferralCase $case, string $percentage, string $reason): void
     {
-        $this->owner($actor);
+        $this->access($actor, $case);
         $this->reason($reason);
         $bps = Money::bps($percentage);
         DB::transaction(function () use ($actor, $case, $bps, $reason) {
             $case = ReferralCase::lockForUpdate()->findOrFail($case->id);
+            $this->access($actor, $case);
             $balance = $this->balance($case);
             $this->ensure(Money::commission($balance['received'], $bps) >= $balance['paid'], 'ইতোমধ্যে পরিশোধিত পাওনার নিচে হার কমানো যাবে না।');
             $old = $case->commission_rate_bps;
@@ -339,7 +411,7 @@ class ReferralNetwork
 
     public function entry(User $actor, ReferralCase $case, array $data): ReferralLedgerEntry
     {
-        $this->owner($actor);
+        $this->access($actor, $case);
         $data['reference'] = trim(is_string($data['reference'] ?? null) ? $data['reference'] : '');
         $data = Validator::make($data, [
             'type' => ['required', Rule::in(['receipt', 'payout'])], 'amount' => 'required|string',
@@ -351,6 +423,7 @@ class ReferralNetwork
 
         return DB::transaction(function () use ($actor, $case, $data) {
             $case = ReferralCase::lockForUpdate()->findOrFail($case->id);
+            $this->access($actor, $case);
             if ($prior = ReferralLedgerEntry::where('operation_key', $data['operation_key'])->first()) {
                 abort_unless($prior->case_id === $case->id, 409);
 

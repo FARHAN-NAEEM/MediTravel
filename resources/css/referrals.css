@@ -23,6 +23,13 @@
     .referral-form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.25rem; }
     .referral-form label, .referral-filter label { display:flex; flex-direction:column; gap:.5rem; font-size:.875rem; font-weight:600; min-width:0; }
     .referral-app input:not([type=checkbox]), .referral-app select, .referral-app textarea { display:block; width:100%; min-width:0; min-height:44px; border:1px solid #bacad2; border-radius:5px; background:#fff; color:#263741; font-size:.9375rem; font-weight:400; padding:.65rem .75rem; }
+    .referral-form :is(select,input):disabled { background:#e8eef1; color:#536571; cursor:not-allowed; }
+    .referral-button.referral-status-on { background:#166534; color:white; }
+    .referral-button.referral-status-off { background:#b42318; color:white; }
+    .referral-button.referral-status-on:hover, .referral-button.referral-status-off:hover { filter:brightness(.9); }
+    .referral-password { position:relative; margin-top:.5rem; }
+    .referral-app .referral-password input { padding-inline-end:3.25rem; }
+    .referral-password-toggle { position:absolute; inset-inline-end:0; inset-block:0; width:44px; display:grid; place-items:center; color:#0d7d74; }
     .referral-app input[type=checkbox] { width:18px; height:18px; flex-shrink:0; margin-top:3px; color:#0d7d74; border-color:#899ba4; border-radius:3px; }
     .referral-app .referral-check { flex-direction:row; align-items:flex-start; gap:.65rem; font-weight:400; line-height:1.7; }
     .referral-span { grid-column:1/-1; }

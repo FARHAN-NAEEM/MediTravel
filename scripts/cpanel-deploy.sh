@@ -4,7 +4,7 @@ set -Eeuo pipefail
 
 APP_DIR="/home/asianhea/asian-health-connect"
 PUBLIC_DIR="/home/asianhea/public_html"
-PHP_BIN="/usr/local/bin/php"
+PHP_BIN="/opt/cpanel/ea-php83/root/usr/bin/php"
 COMPOSER_BIN="/usr/local/bin/composer"
 BUILD_DIR="$APP_DIR/.deploy/build"
 
@@ -24,7 +24,7 @@ if [[ ! -f "$BUILD_DIR/manifest.json" ]]; then
     exit 1
 fi
 
-"$COMPOSER_BIN" install \
+"$PHP_BIN" "$COMPOSER_BIN" install \
     --no-dev \
     --prefer-dist \
     --no-interaction \

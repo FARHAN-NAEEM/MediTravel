@@ -21,6 +21,16 @@ class ReferralAudit extends Model
         return $this->belongsTo(User::class, 'actor_id')->withTrashed();
     }
 
+    public function agent()
+    {
+        return $this->belongsTo(ReferralAgent::class);
+    }
+
+    public function case()
+    {
+        return $this->belongsTo(ReferralCase::class);
+    }
+
     protected static function booted(): void
     {
         static::updating(fn () => throw new LogicException('Audit events are immutable.'));

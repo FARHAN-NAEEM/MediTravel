@@ -37,7 +37,7 @@ class AgentPortalController extends Controller
 
     public function show(string $reference, ReferralNetwork $network)
     {
-        $case = Auth::guard('agent')->user()->cases()->where('reference', $reference)->with('patient', 'hospital')->firstOrFail();
+        $case = Auth::guard('agent')->user()->cases()->where('reference', $reference)->with('patient', 'hospital', 'treatment')->firstOrFail();
 
         return view('referrals.agent-case', ['case' => $case, 'balance' => $network->balance($case),
             'payments' => $case->entries()->whereIn('type', ['payout', 'payout_reversal'])->latest()->get()]);

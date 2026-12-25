@@ -3,6 +3,9 @@
 return [
     'meta_description' => 'Bangla-first medical travel support for appointments, hospitals, visa, and treatment cost estimates.',
     'nav' => [
+        'login' => 'Log in',
+        'user_admin' => 'User Admin',
+        'agent' => 'Agent',
         'doctors' => 'Doctors',
         'hospitals' => 'Hospitals',
         'hotel_booking' => 'Hotel Booking',

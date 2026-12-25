@@ -239,7 +239,7 @@ class ReferralNetworkTest extends TestCase
         $this->get('/operations/referrals')->assertRedirect(route('filament.admin.auth.login'));
     }
 
-    public function test_staff_only_see_assigned_cases_and_cannot_change_finance_or_agents(): void
+    public function test_staff_can_manage_finance_only_on_assigned_cases(): void
     {
         $staff = $this->staff('staff@example.test');
         $case = $this->ready();
@@ -247,14 +247,29 @@ class ReferralNetworkTest extends TestCase
         $other = $this->intake(['phone' => '01912345678']);
         $this->actingAs($staff, 'web')->withSession(['admin_session_version' => $staff->session_version]);
         $this->get('/operations/referrals')->assertOk()->assertSee($case->reference)->assertDontSee($other->reference);
-        $this->get(route('referral-ops.show', $case))->assertOk()->assertDontSee('name="action" value="entry"', false);
+        $this->get(route('referral-ops.show', $case))->assertOk()->assertSee('name="action" value="entry"', false)
+            ->assertDontSee('name="action" value="approve"', false);
         $this->get(route('referral-ops.show', $other))->assertForbidden();
-        foreach (['agents', 'rules', 'audit', 'new'] as $path) {
+        foreach (['audit', 'new'] as $path) {
             $this->get('/operations/referrals/'.$path)->assertForbidden();
         }
-        $this->post(route('referral-ops.finance', $case), ['action' => 'override', 'percentage' => '100', 'reason' => 'Forbidden'])->assertForbidden();
+        $rate = ['action' => 'override', 'percentage' => '25.50', 'reason' => 'Agreed case rate'];
+        $this->post(route('referral-ops.finance', $other), $rate)->assertForbidden();
+        $this->post(route('referral-ops.finance', $case), $rate)->assertRedirect();
+        $this->assertEquals(2550, $case->fresh()->commission_rate_bps);
+        $this->post(route('referral-ops.finance', $case), [
+            'action' => 'entry', 'type' => 'receipt', 'amount' => '100', 'reference' => 'STAFF-100',
+            'occurred_on' => today()->toDateString(), 'operation_key' => (string) Str::uuid(),
+            'note' => 'Receipt recorded by assigned staff', 'original_currency' => 'BDT', 'original_amount' => '100',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertDatabaseHas('referral_ledger_entries', ['case_id' => $case->id, 'created_by' => $staff->id, 'reference' => 'STAFF-100']);
+        foreach (['approve', 'reverse', 'acknowledge'] as $action) {
+            $this->post(route('referral-ops.finance', $case), ['action' => $action])->assertForbidden();
+        }
         $this->post(route('referral-ops.progress', $case), $this->progressData($case, 'completed', ['assigned_to' => $this->owner->id]))->assertRedirect();
         $this->assertSame($staff->id, $case->fresh()->assigned_to);
+        $this->actingAs($this->owner, 'web')->get(route('referral-ops.show', $case))
+            ->assertOk()->assertSee('rate_overridden')->assertSee('Agreed case rate')->assertSee('STAFF-100');
     }
 
     public function test_owner_screens_render_and_manual_intake_does_not_send_email(): void
@@ -374,13 +389,97 @@ class ReferralNetworkTest extends TestCase
         $case->update(['assigned_to' => $staff->id]);
         $rule = $this->rule('20');
         $this->actingAs($staff, 'web')->withSession(['admin_session_version' => 1]);
-        foreach (['/agents' => $this->agentData(), '/rules' => [], '/agreements' => [], '/new' => $this->intakeData(), '/agents/'.$this->agent->id.'/invite' => [], '/rules/'.$rule->id.'/disable' => ['reason' => 'Forged request']] as $path => $data) {
+        foreach (['/agents' => $this->agentData(['agent_id' => $this->agent->id]), '/rules' => ['agent_id' => $this->agent->id, 'percentage' => '20', 'effective_from' => today()->toDateString(), 'reason' => 'Forbidden'], '/agreements' => [], '/new' => $this->intakeData(), '/agents/'.$this->agent->id.'/invite' => [], '/rules/'.$rule->id.'/disable' => ['reason' => 'Forged request']] as $path => $data) {
             $this->post('/operations/referrals'.$path, $data)->assertForbidden();
         }
         $this->post(route('referral-ops.progress', $case), $this->progressData($case, 'contacted', ['agent_id' => $this->otherAgent()->id]))->assertForbidden();
         $this->assertSame($this->agent->id, $case->fresh()->agent_id);
         $this->assertTrue($rule->fresh()->is_active);
         Notification::assertNothingSent();
+    }
+
+    public function test_staff_can_register_pending_agents_set_their_rates_and_owner_can_audit(): void
+    {
+        $staff = $this->staff('creator@example.test');
+        $staff->update(['name' => 'Agent Onboarding Staff']);
+        $this->actingAs($staff, 'web')->withSession(['admin_session_version' => 1]);
+        $data = $this->agentData(['email' => 'delegated@example.test', 'business_name' => 'Delegated Office']);
+        $this->post(route('referral-ops.agents.save'), array_replace($data, [
+            'address' => '', 'payment_details' => '', 'reason' => '',
+        ]))->assertSessionHasErrors(['address', 'payment_details', 'reason']);
+        $this->post(route('referral-ops.agents.save'), $data)->assertSessionHasNoErrors()->assertRedirect();
+        $agent = ReferralAgent::where('email', 'delegated@example.test')->firstOrFail();
+        $this->assertFalse($agent->is_active);
+        $this->assertDatabaseHas('referral_audits', ['agent_id' => $agent->id, 'actor_id' => $staff->id, 'action' => 'agent_created']);
+        $this->get(route('referral-ops.agents', ['edit' => $agent->id]))->assertOk()->assertSee('Delegated Office')
+            ->assertDontSee($this->agent->business_name)->assertSee('name="is_active"', false);
+        $statusUrl = route('referral-ops.agents.status', $agent);
+        $activate = ['is_active' => '1', 'status_reason' => 'Verified activation'];
+        $this->post($statusUrl, array_replace($activate, ['status_reason' => '']))->assertSessionHasErrors('status_reason');
+        $this->assertFalse($agent->fresh()->is_active);
+        $agent->update(['payment_details' => null]);
+        $this->post($statusUrl, $activate)->assertSessionHasErrors('status_percentage');
+        $this->post($statusUrl, $activate + ['status_percentage' => '100.01'])->assertSessionHasErrors('status_percentage');
+        $this->assertFalse($agent->fresh()->is_active);
+        $this->post($statusUrl, $activate + ['status_percentage' => '20.50'])->assertSessionHasNoErrors()->assertRedirect();
+        $agent->refresh();
+        $this->assertTrue($agent->is_active);
+        $this->assertSame($staff->id, $agent->approved_by);
+        $this->assertNull($agent->payment_details);
+        $this->assertDatabaseHas('referral_commission_rules', ['agent_id' => $agent->id, 'created_by' => $staff->id, 'rate_bps' => 2050, 'hospital_id' => null, 'treatment_id' => null]);
+        $this->assertDatabaseHas('referral_audits', ['agent_id' => $agent->id, 'actor_id' => $staff->id, 'action' => 'agent_activated']);
+        $this->post(route('referral-ops.agents.save'), array_replace($data, [
+            'agent_id' => $agent->id, 'email' => 'forged@example.test', 'payment_details' => 'Updated payee',
+        ]))->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('delegated@example.test', $agent->fresh()->email);
+        $this->assertNull($agent->fresh()->payment_details);
+        $this->post(route('referral-ops.rules.save'), [
+            'agent_id' => $agent->id, 'percentage' => '22.50', 'effective_from' => today()->toDateString(), 'reason' => 'Agreed terms',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->get(route('referral-ops.rules'))->assertOk()->assertSee('22.50%')->assertDontSee($this->agent->business_name);
+        $this->actingAs($this->owner, 'web')->get(route('referral-ops.agents'))->assertOk()->assertSee('Agent Onboarding Staff');
+        $this->get(route('referral-ops.audit', ['agent' => $agent->id]))->assertOk()
+            ->assertSee('Agent Onboarding Staff')->assertSee('agent_created')->assertSee('agent_activated')
+            ->assertSee('Verified activation')->assertSee('rule_created')->assertDontSee($data['payment_details']);
+        $this->network->saveAgent($this->owner, array_replace($data, ['payment_details' => 'Owner verified destination']), $agent);
+        $this->actingAs($staff, 'web')->post(route('referral-ops.agents.save'), array_replace($data, [
+            'agent_id' => $agent->id, 'payment_details' => 'Unverified replacement', 'is_active' => false,
+        ]))->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('Owner verified destination', $agent->fresh()->payment_details);
+        $this->assertTrue($agent->fresh()->is_active);
+        $version = $agent->fresh()->session_version;
+        $this->post($statusUrl, ['is_active' => '0', 'status_reason' => 'Paused by creator'])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertFalse($agent->fresh()->is_active);
+        $this->assertEquals($version + 1, $agent->fresh()->session_version);
+        $this->post($statusUrl, $activate)->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertTrue($agent->fresh()->is_active);
+        $this->assertSame(2, $agent->rules()->count());
+        $this->post(route('referral-ops.agents.status', $this->agent), ['is_active' => '0', 'status_reason' => 'Other agent'])->assertForbidden();
+        $this->network->changeAgentStatus($this->owner, $agent, false, 'Paused by owner');
+        $this->post($statusUrl, $activate)->assertForbidden();
+        $this->assertFalse($agent->fresh()->is_active);
+    }
+
+    public function test_agent_can_submit_custom_names_without_creating_catalogue_records(): void
+    {
+        $hospitalCount = Hospital::count();
+        $treatmentCount = Treatment::count();
+        $this->actingAs($this->agent, 'agent')->withSession(['agent_session_version' => $this->agent->session_version]);
+        $this->get(route('agent.create'))->assertOk()->assertSee('name="requested_hospital"', false);
+        $custom = $this->intakeData(['hospital_id' => null, 'treatment_id' => null,
+            'requested_hospital' => 'Sample Hospital <Clinic>', 'requested_treatment' => 'Sample Care']);
+        $this->post(route('agent.store'), array_replace($custom, ['hospital_id' => $this->hospital->id]))
+            ->assertSessionHasErrors('requested_hospital');
+        $this->post(route('agent.store'), $custom)->assertSessionHasNoErrors()->assertRedirect(route('agent.dashboard'));
+        $case = $this->agent->cases()->sole();
+        $this->assertNull($case->hospital_id);
+        $this->assertNull($case->treatment_id);
+        $this->assertSame('Sample Care', $case->requested_treatment);
+        $this->assertSame($hospitalCount, Hospital::count());
+        $this->assertSame($treatmentCount, Treatment::count());
+        $this->get(route('agent.show', $case->reference))->assertOk()->assertSee('Sample Hospital <Clinic>')->assertSee('Sample Care');
+        $this->actingAs($this->owner, 'web')->withSession(['admin_session_version' => 1]);
+        $this->get(route('referral-ops.show', $case))->assertOk()->assertSee('Sample Hospital <Clinic>')->assertSee('Sample Care');
     }
 
     public function test_public_intake_ignores_forged_financial_fields_and_escapes_html(): void
@@ -439,7 +538,7 @@ class ReferralNetworkTest extends TestCase
 
     private function agentData(array $changes = []): array
     {
-        return array_replace(['name' => 'Agent Test', 'business_name' => 'Test Referral Office', 'email' => 'agent@example.test', 'phone' => '01712345678', 'district' => 'Dhaka', 'payment_details' => 'VERIFIED-PAYEE-ACCOUNT', 'is_active' => true, 'reason' => 'Approved agreement'], $changes);
+        return array_replace(['name' => 'Agent Test', 'business_name' => 'Test Referral Office', 'email' => 'agent@example.test', 'phone' => '01712345678', 'district' => 'Dhaka', 'address' => 'Sample office address', 'payment_details' => 'VERIFIED-PAYEE-ACCOUNT', 'is_active' => true, 'reason' => 'Approved agreement'], $changes);
     }
 
     private function otherAgent(): ReferralAgent

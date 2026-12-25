@@ -43,6 +43,7 @@
                     <a href="{{ route('language.switch', 'en') }}" class="px-3 py-2 {{ $currentLocale === 'en' ? 'bg-tealTrust text-white' : 'bg-white text-slate-600 hover:bg-slate-100' }}">English</a>
                 </div>
                 <a href="https://wa.me/{{ $whatsapp }}" class="btn-primary hidden py-2 sm:inline-flex">{{ __('site.nav.whatsapp') }}</a>
+                <x-login-navigation class="hidden xl:block" />
                 <button
                     type="button"
                     class="grid h-10 w-10 place-items-center rounded-md border border-slate-200 bg-white text-navyDeep transition hover:border-tealTrust hover:text-tealTrust focus:outline-none focus:ring-2 focus:ring-tealTrust/30 xl:hidden"
@@ -120,6 +121,7 @@
                     </a>
                 </nav>
 
+                <x-login-navigation :mobile="true" class="mt-4" />
                 <div class="mt-4 grid grid-cols-[1fr_auto] gap-2 border-t border-slate-200 pt-4">
                     <div class="inline-flex overflow-hidden rounded-md border border-slate-200 text-center text-sm font-semibold">
                         <a href="{{ route('language.switch', 'bn') }}" class="flex-1 px-3 py-2.5 {{ $currentLocale === 'bn' ? 'bg-tealTrust text-white' : 'bg-white text-slate-600' }}">বাংলা</a>

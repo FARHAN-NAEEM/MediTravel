@@ -5,7 +5,7 @@
     "keywords": ["laravel", "medical-travel", "healthcare", "bangladesh"],
     "license": "MIT",
     "require": {
-        "php": "^8.2",
+        "php": "^8.3",
         "barryvdh/laravel-dompdf": "^3.0",
         "endroid/qr-code": "^5.1",
         "filament/filament": "^3.2",
@@ -57,6 +57,9 @@
         }
     },
     "config": {
+        "platform": {
+            "php": "8.3.38"
+        },
         "optimize-autoloader": true,
         "preferred-install": "dist",
         "sort-packages": true,

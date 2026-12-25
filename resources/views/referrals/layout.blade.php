@@ -24,9 +24,9 @@
 @if($operations)
 <nav class="referral-nav" aria-label="রেফারেল ব্যবস্থাপনা">
     <a href="{{ route('referral-ops.index') }}" @if(request()->routeIs('referral-ops.index','referral-ops.show')) aria-current="page" @endif>কেসসমূহ</a>
-    @if(auth()->user()->isOwner())
         <a href="{{ route('referral-ops.agents') }}" @if(request()->routeIs('referral-ops.agents')) aria-current="page" @endif>এজেন্ট</a>
-        <a href="{{ route('referral-ops.rules') }}" @if(request()->routeIs('referral-ops.rules')) aria-current="page" @endif>কমিশন ও চুক্তি</a>
+        <a href="{{ route('referral-ops.rules') }}" @if(request()->routeIs('referral-ops.rules')) aria-current="page" @endif>{{ auth()->user()->isOwner() ? 'কমিশন ও চুক্তি' : 'এজেন্ট কমিশন' }}</a>
+    @if(auth()->user()->isOwner())
         <a href="{{ route('referral-ops.audit') }}" @if(request()->routeIs('referral-ops.audit')) aria-current="page" @endif>পরিবর্তনের ইতিহাস</a>
     @endif
 </nav>

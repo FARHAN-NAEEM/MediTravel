@@ -2,7 +2,9 @@
 
 ## Access and rollout
 
-- Existing owner: Admin panel > **এজেন্ট ও রেফারেল**, or `/operations/referrals`.
+- Admin panel > **এজেন্ট ও রেফারেল**, or `/operations/referrals`.
+- User admins can register pending agents, edit the agents they registered, set those agents' commission rules, and enter payout details before approval. The agent list has separate activate/deactivate actions that require a reason and invalidate previous sessions. A user admin can first-activate their own agent and undo their own deactivation, but cannot undo a deactivation by the owner. The owner can change any agent's status and controls login email changes, invitations, and approved payout destinations.
+- User admins can change the commission percentage and record receipts or actual payouts only on cases assigned to them. Owners retain commission approval, offline acceptance, ledger reversals, hospital contracts and case assignment. The owner can see who registered each agent, the current case assignee and rate, and the agent and case audit histories.
 - Agents use a separate account and login at `/agent/login`. They never receive an admin role.
 - Apply normal database backups, `php artisan migrate --force`, and `npm ci && npm run build` through the existing deployment pipeline. No seeders create live agents, rates, patients or transactions.
 - Test on staging first with fictional patients. Confirm production SMTP, HTTPS, backup retention and access controls before inviting real agents. Keep `APP_KEY` backed up securely: private fields are encrypted with it.
@@ -39,7 +41,7 @@ Example: AHC receives BDT 10,000 hospital commission. An agent's cardiac case at
 2. Staff confirm patient/authorized guardian contact permission and attribution. A form checkbox alone is not verification.
 3. Matching normalized phone numbers are flagged. The owner distinguishes a different family member, the same patient's new treatment, or a duplicate of an existing case. No automatic merging or payment for duplicates.
 4. Select hospital/treatment and verify to freeze the case context and terms. Information-sharing consent is recorded separately before hospital coordination/appointment/completion.
-5. Staff can update only assigned cases. Only the owner can assign/reassign, resolve duplicate identity, manage agents/rules, or access hospital receipts and finance actions.
+5. Staff can update only assigned cases. Only the owner can assign/reassign or resolve duplicate identity.
 6. Agent accepts the case rate in the portal. Alternatively, the owner records evidence/reference/date of an actual offline acceptance. Editing a rate is not itself consent.
 
 Agents see only their own limited case identity/status and commission/payment information, not diagnosis notes, reports, hospital contracts or bank-credit details. Since both a rate and an earned amount are visible, an agent could mathematically infer the underlying received amount; this is not a promise of absolute revenue secrecy.

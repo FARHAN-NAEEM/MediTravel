@@ -32,6 +32,7 @@ Route::middleware(ReferralPrivacy::class)->group(function () {
         Route::get('/', [ReferralOperationsController::class, 'index'])->name('index');
         Route::get('/agents', [ReferralOperationsController::class, 'agents'])->name('agents');
         Route::post('/agents', [ReferralOperationsController::class, 'saveAgent'])->name('agents.save');
+        Route::post('/agents/{agent}/status', [ReferralOperationsController::class, 'agentStatus'])->name('agents.status');
         Route::post('/agents/{agent}/invite', [ReferralOperationsController::class, 'invite'])->middleware('throttle:10,1')->name('agents.invite');
         Route::get('/rules', [ReferralOperationsController::class, 'rules'])->name('rules');
         Route::post('/rules', [ReferralOperationsController::class, 'rule'])->name('rules.save');

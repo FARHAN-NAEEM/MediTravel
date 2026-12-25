@@ -10,7 +10,8 @@ class ReferralCase extends Model
 
     protected function casts(): array
     {
-        return ['request_summary' => 'encrypted', 'agreement_snapshot' => 'array', 'contact_requested_at' => 'datetime', 'consent_confirmed_at' => 'datetime', 'sharing_confirmed_at' => 'datetime', 'verified_at' => 'datetime', 'rate_locked_at' => 'datetime', 'rate_acknowledged_at' => 'datetime', 'follow_up_on' => 'date'];
+        return ['request_summary' => 'encrypted', 'requested_hospital' => 'encrypted', 'requested_treatment' => 'encrypted',
+            'agreement_snapshot' => 'array', 'contact_requested_at' => 'datetime', 'consent_confirmed_at' => 'datetime', 'sharing_confirmed_at' => 'datetime', 'verified_at' => 'datetime', 'rate_locked_at' => 'datetime', 'rate_acknowledged_at' => 'datetime', 'follow_up_on' => 'date'];
     }
 
     public function agent()

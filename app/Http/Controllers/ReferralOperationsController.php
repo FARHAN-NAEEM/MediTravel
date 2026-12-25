@@ -43,9 +43,15 @@ class ReferralOperationsController extends Controller
 
     public function agents(Request $request, ReferralNetwork $network)
     {
-        $network->owner($request->user());
+        $actor = $request->user();
+        $network->staff($actor);
+        $agents = ReferralAgent::managedBy($actor);
 
-        return view('referrals.agents', ['agents' => ReferralAgent::withCount('cases')->orderBy('name')->paginate(20), 'editing' => $request->filled('edit') ? ReferralAgent::findOrFail($request->integer('edit')) : null]);
+        return view('referrals.agents', [
+            'agents' => $agents->with('creationAudit.actor', 'statusAudit')->withCount('cases')->orderBy('name')->paginate(20),
+            'editing' => $request->filled('edit') ? ReferralAgent::managedBy($actor)->findOrFail($request->integer('edit')) : null,
+            'owner' => $actor->isOwner(),
+        ]);
     }
 
     public function saveAgent(Request $request, ReferralNetwork $network)
@@ -53,6 +59,24 @@ class ReferralOperationsController extends Controller
         $network->saveAgent($request->user(), $request->all(), $request->filled('agent_id') ? ReferralAgent::findOrFail($request->integer('agent_id')) : null);
 
         return redirect()->route('referral-ops.agents')->with('success', 'এজেন্টের তথ্য সংরক্ষিত হয়েছে।');
+    }
+
+    public function agentStatus(Request $request, ReferralAgent $agent, ReferralNetwork $network)
+    {
+        $network->manageAgent($request->user(), $agent->id);
+        $values = $request->validate([
+            'is_active' => 'required|boolean',
+            'status_reason' => 'required|string|max:1000',
+            'status_percentage' => ['nullable', 'string', 'regex:/^\d{1,3}(?:\.\d{1,2})?$/D', 'numeric', 'between:0,100'],
+        ], [
+            'status_percentage.regex' => 'কমিশনের হার ০ থেকে ১০০-এর মধ্যে দিন, সর্বোচ্চ দুই ঘর দশমিকসহ।',
+            'status_percentage.between' => 'কমিশনের হার ০ থেকে ১০০ শতাংশের মধ্যে হতে হবে।',
+            'status_reason.required' => 'পরিবর্তনের কারণ দিন।',
+        ]);
+        $active = (bool) $values['is_active'];
+        $network->changeAgentStatus($request->user(), $agent, $active, $values['status_reason'], $values['status_percentage'] ?? null);
+
+        return back()->with('success', $active ? 'এজেন্ট সক্রিয় করা হয়েছে।' : 'এজেন্ট নিষ্ক্রিয় করা হয়েছে।');
     }
 
     public function invite(Request $request, ReferralAgent $agent, ReferralNetwork $network)
@@ -73,11 +97,17 @@ class ReferralOperationsController extends Controller
 
     public function rules(Request $request, ReferralNetwork $network)
     {
-        $network->owner($request->user());
+        $actor = $request->user();
+        $network->staff($actor);
 
-        return view('referrals.rules', $this->options() + ['agents' => ReferralAgent::orderBy('name')->get(),
-            'rules' => ReferralCommissionRule::with('agent', 'hospital', 'treatment')->latest()->paginate(20, ['*'], 'rules_page'),
-            'agreements' => HospitalCommissionAgreement::with('hospital', 'treatment')->latest()->paginate(10, ['*'], 'agreements_page')]);
+        return view('referrals.rules', $this->options() + [
+            'agents' => ReferralAgent::managedBy($actor)->orderBy('name')->get(),
+            'rules' => ReferralCommissionRule::whereHas('agent', fn ($query) => $query->managedBy($actor))
+                ->with('agent', 'hospital', 'treatment')->latest()->paginate(20, ['*'], 'rules_page'),
+            'owner' => $actor->isOwner(),
+            'agreements' => $actor->isOwner() ? HospitalCommissionAgreement::with('hospital', 'treatment')
+                ->latest()->paginate(10, ['*'], 'agreements_page') : null,
+        ]);
     }
 
     public function rule(Request $request, ReferralNetwork $network)
@@ -113,8 +143,8 @@ class ReferralOperationsController extends Controller
             'agents' => $owner ? ReferralAgent::where('is_active', true)->get(['id', 'name', 'business_name']) : collect(),
             'duplicates' => $owner ? $network->duplicates($case)->with('patient')->get() : collect(),
             'hasDuplicates' => $network->duplicates($case)->exists(),
-            'balance' => $owner ? $network->balance($case) : null,
-            'entries' => $owner ? $case->entries()->with('reversal')->latest()->get() : collect(),
+            'balance' => $network->balance($case),
+            'entries' => $case->entries()->with('reversal')->latest()->get(),
             'audits' => $owner ? $case->audits()->with('actor')->get() : $case->audits()->whereIn('action', ['submitted', 'progress_updated'])->with('actor')->get()]);
     }
 
@@ -127,8 +157,11 @@ class ReferralOperationsController extends Controller
 
     public function finance(Request $request, ReferralCase $case, ReferralNetwork $network)
     {
-        $network->owner($request->user());
+        $network->access($request->user(), $case);
         $action = $request->validate(['action' => 'required|in:override,acknowledge,approve,entry,reverse'])['action'];
+        if (! in_array($action, ['override', 'entry'], true)) {
+            $network->owner($request->user());
+        }
         $request->validate(['reason' => 'required_unless:action,entry|string|max:2000']);
         match ($action) {
             'override' => $network->overrideRate($request->user(), $case, $request->validate(['percentage' => 'required|string'])['percentage'], $request->input('reason')),
@@ -161,7 +194,9 @@ class ReferralOperationsController extends Controller
     {
         $network->owner($request->user());
 
-        return view('referrals.audit', ['audits' => ReferralAudit::with('actor')->latest('id')->paginate(40)]);
+        return view('referrals.audit', ['audits' => ReferralAudit::with('actor', 'agent', 'case')
+            ->when($request->filled('agent'), fn ($query) => $query->where('agent_id', $request->integer('agent')))
+            ->latest('id')->paginate(40)->withQueryString()]);
     }
 
     private function options(): array
